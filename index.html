@@ -3,43 +3,76 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CRUD Mahasiswa - NestJS & Prisma</title>
+  <title>CRUD Mahasiswa + AI Assistant (Human-in-the-Loop)</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 p-6">
   <div class="max-w-5xl mx-auto space-y-6">
     <h1 class="text-2xl font-bold text-slate-900">Manajemen Data Mahasiswa</h1>
 
-    <!-- Alert Pesan -->
     <div id="alertBox" class="hidden p-3 rounded text-sm font-medium"></div>
 
-    <!-- Form Tambah / Edit -->
-    <div class="bg-white p-5 rounded-lg shadow-sm border border-slate-200">
-      <h2 id="formTitle" class="text-lg font-semibold mb-4">Tambah Mahasiswa</h2>
+    <div class="bg-indigo-50 p-5 rounded-lg shadow-sm border border-indigo-200">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-base font-semibold text-indigo-950">
+          Asisten AI: Ekstrak Biodata dari Teks Bebas
+        </h2>
+        <span class="text-xs bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full font-medium">
+          Mode Draf (Human-in-the-Loop)
+        </span>
+      </div>
+      <p class="text-xs text-indigo-800 mb-3">
+        Tempelkan catatan pendaftaran mahasiswa. AI akan mengisi form di bawah sebagai <strong>draf sementara</strong> untuk Anda periksa sebelum disimpan ke database.
+      </p>
+      <textarea id="aiRawText" rows="3"
+        placeholder="Contoh: Tolong daftarkan Raka Pratama, NIM 1301220045, email raka@student.ac.id jurusan S1 Informatika semester 5 dengan IPK 3.85"
+        class="w-full border border-indigo-300 bg-white rounded px-3 py-2 text-sm focus:outline-indigo-600 mb-3"></textarea>
+      <div class="flex items-center gap-3">
+        <button type="button" id="aiExtractBtn" onclick="extractWithAI()"
+          class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded">
+          Isi Draf Form dengan AI
+        </button>
+        <span id="aiLoading" class="hidden text-xs text-indigo-700 font-medium">
+          Memproses ekstraksi dengan AI...
+        </span>
+      </div>
+    </div>
+
+    <div id="formCard" class="bg-white p-5 rounded-lg shadow-sm border border-slate-200 transition-all">
+      <h2 id="formTitle" class="text-lg font-semibold mb-3">Tambah Mahasiswa</h2>
+
+      <div id="draftBanner" class="hidden mb-4 p-3 rounded bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-1">
+        <p class="font-semibold">
+          Draf diisi otomatis oleh AI — Data BELUM tersimpan ke database.
+        </p>
+        <p>Periksa seluruh kolom di bawah ini, perbaiki jika ada kekeliruan, lalu klik <strong>Simpan Data</strong> untuk mengonfirmasi.</p>
+        <ul id="draftWarnings" class="list-disc list-inside text-amber-800 pt-1"></ul>
+      </div>
+
       <form id="studentForm" class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <input type="hidden" id="studentId" />
 
         <div>
           <label class="block text-xs font-medium mb-1">NIM</label>
-          <input type="text" id="nim" required
+          <input type="text" id="nim" required placeholder="1301220001"
             class="w-full border rounded px-3 py-2 text-sm focus:outline-blue-500" />
         </div>
 
         <div>
           <label class="block text-xs font-medium mb-1">Nama Lengkap</label>
-          <input type="text" id="name" required 
+          <input type="text" id="name" required placeholder="Budi Santoso"
             class="w-full border rounded px-3 py-2 text-sm focus:outline-blue-500" />
         </div>
 
         <div>
           <label class="block text-xs font-medium mb-1">Email</label>
-          <input type="email" id="email" required 
+          <input type="email" id="email" required placeholder="budi@student.ac.id"
             class="w-full border rounded px-3 py-2 text-sm focus:outline-blue-500" />
         </div>
 
         <div>
           <label class="block text-xs font-medium mb-1">Jurusan</label>
-          <input type="text" id="major" required
+          <input type="text" id="major" required placeholder="Informatika"
             class="w-full border rounded px-3 py-2 text-sm focus:outline-blue-500" />
         </div>
 
@@ -62,16 +95,15 @@
           </button>
           <button type="button" id="cancelBtn" onclick="resetForm()"
             class="hidden bg-slate-300 hover:bg-slate-400 text-slate-800 text-sm font-medium px-4 py-2 rounded">
-            Batal Edit
+            Batal / Bersihkan Draf
           </button>
         </div>
       </form>
     </div>
 
-    <!-- Tabel Data -->
     <div class="bg-white p-5 rounded-lg shadow-sm border border-slate-200">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <h2 class="text-lg font-semibold">Daftar Mahasiswa</h2>
+        <h2 class="text-lg font-semibold">Daftar Mahasiswa (Database PostgreSQL)</h2>
         <div class="flex gap-2">
           <input type="text" id="filterMajor" placeholder="Filter jurusan..."
             class="border rounded px-3 py-1.5 text-sm focus:outline-blue-500" />
@@ -106,7 +138,11 @@
   </div>
 
   <script>
-    const API_URL = 'http://localhost:3000/students';
+    const API_BASE = 'http://localhost:3000';
+    const STUDENT_API = `${API_BASE}/students`;
+    const AI_API = `${API_BASE}/ai/extract-student`;
+    const APP_API_KEY = 'rahasia-kampus-2026';
+
     const form = document.getElementById('studentForm');
     const tableBody = document.getElementById('studentTableBody');
     const alertBox = document.getElementById('alertBox');
@@ -114,15 +150,82 @@
     function showAlert(message, isError = false) {
       alertBox.textContent = message;
       alertBox.className = `p-3 rounded text-sm font-medium ${
-        isError ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+        isError ? 'bg-red-100 text-red-700 border border-red-300' : 'bg-emerald-100 text-emerald-700 border border-emerald-300'
       }`;
       alertBox.classList.remove('hidden');
-      setTimeout(() => alertBox.classList.add('hidden'), 3500);
+      setTimeout(() => alertBox.classList.add('hidden'), 5000);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text ?? '';
+      return div.innerHTML;
+    }
+
+    async function extractWithAI() {
+      const rawText = document.getElementById('aiRawText').value.trim();
+      if (!rawText) {
+        showAlert('Masukkan teks biodata mahasiswa terlebih dahulu.', true);
+        return;
+      }
+
+      const btn = document.getElementById('aiExtractBtn');
+      const loading = document.getElementById('aiLoading');
+      btn.disabled = true;
+      loading.classList.remove('hidden');
+
+      try {
+        const res = await fetch(AI_API, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': APP_API_KEY,
+          },
+          body: JSON.stringify({ rawText }),
+        });
+
+        const result = await res.json();
+        if (!res.ok) {
+          const msg = Array.isArray(result.message) ? result.message.join(', ') : result.message;
+          throw new Error(msg || 'Gagal memproses permintaan AI');
+        }
+
+        resetForm();
+        document.getElementById('nim').value = result.draft.nim || '';
+        document.getElementById('name').value = result.draft.name || '';
+        document.getElementById('email').value = result.draft.email || '';
+        document.getElementById('major').value = result.draft.major || '';
+        document.getElementById('semester').value = result.draft.semester ?? 1;
+        document.getElementById('gpa').value = result.draft.gpa ?? 0;
+
+        const draftBanner = document.getElementById('draftBanner');
+        const warningsList = document.getElementById('draftWarnings');
+        warningsList.innerHTML = '';
+
+        if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+          result.warnings.forEach((w) => {
+            const li = document.createElement('li');
+            li.textContent = w;
+            warningsList.appendChild(li);
+          });
+        }
+
+        draftBanner.classList.remove('hidden');
+        document.getElementById('formCard').classList.add('ring-2', 'ring-amber-400');
+        document.getElementById('submitBtn').textContent = 'Konfirmasi & Simpan Draf';
+        document.getElementById('cancelBtn').classList.remove('hidden');
+        showAlert('Draf berhasil dibuat oleh AI. Silakan periksa sebelum menyimpan.');
+      } catch (err) {
+        showAlert(`Error AI: ${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        loading.classList.add('hidden');
+      }
     }
 
     async function loadStudents() {
       const major = document.getElementById('filterMajor').value.trim();
-      const url = major ? `${API_URL}?major=${encodeURIComponent(major)}` : API_URL;
+      const url = major ? `${STUDENT_API}?major=${encodeURIComponent(major)}` : STUDENT_API;
 
       try {
         const res = await fetch(url);
@@ -136,10 +239,10 @@
 
         tableBody.innerHTML = students.map(s => `
           <tr class="hover:bg-slate-50">
-            <td class="p-3 font-mono">${s.nim}</td>
-            <td class="p-3 font-medium">${s.name}</td>
-            <td class="p-3 text-slate-600">${s.email || '-'}</td>
-            <td class="p-3">${s.major}</td>
+            <td class="p-3 font-mono">${escapeHtml(s.nim)}</td>
+            <td class="p-3 font-medium">${escapeHtml(s.name)}</td>
+            <td class="p-3 text-slate-600">${escapeHtml(s.email)}</td>
+            <td class="p-3">${escapeHtml(s.major)}</td>
             <td class="p-3">${s.semester ?? '-'}</td>
             <td class="p-3">${s.gpa ?? '-'}</td>
             <td class="p-3 text-center space-x-1">
@@ -154,7 +257,7 @@
             </td>
           </tr>
         `).join('');
-      } catch (err) {
+      } catch {
         tableBody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-500">Gagal terhubung ke server NestJS.</td></tr>`;
       }
     }
@@ -173,7 +276,7 @@
       };
 
       const method = id ? 'PATCH' : 'POST';
-      const endpoint = id ? `${API_URL}/${id}` : API_URL;
+      const endpoint = id ? `${STUDENT_API}/${id}` : STUDENT_API;
 
       try {
         const res = await fetch(endpoint, {
@@ -184,17 +287,19 @@
 
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.message || 'Terjadi kesalahan saat menyimpan data');
+          throw new Error(data.message || 'Gagal menyimpan data ke database');
         }
 
-        showAlert(id ? 'Data mahasiswa berhasil diperbarui!' : 'Mahasiswa baru berhasil ditambahkan!');
+        showAlert(id ? 'Data mahasiswa berhasil diperbarui!' : 'Draf terkonfirmasi dan tersimpan ke PostgreSQL!');
         resetForm();
         loadStudents();
       } catch (err) {
         showAlert(err.message, true);
       }
     });
+
     function editStudent(student) {
+      resetForm();
       document.getElementById('studentId').value = student.id;
       document.getElementById('nim').value = student.nim;
       document.getElementById('name').value = student.name;
@@ -214,20 +319,22 @@
       document.getElementById('formTitle').textContent = 'Tambah Mahasiswa';
       document.getElementById('submitBtn').textContent = 'Simpan Data';
       document.getElementById('cancelBtn').classList.add('hidden');
+      document.getElementById('draftBanner').classList.add('hidden');
+      document.getElementById('formCard').classList.remove('ring-2', 'ring-amber-400');
     }
+
     async function deleteStudent(id) {
       if (!confirm('Yakin ingin menghapus data mahasiswa ini?')) return;
-
       try {
-        const res = await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+        const res = await fetch(`${STUDENT_API}/${id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error('Gagal menghapus data');
-
         showAlert('Data mahasiswa berhasil dihapus!');
         loadStudents();
       } catch (err) {
         showAlert(err.message, true);
       }
     }
+
     loadStudents();
   </script>
 </body>
