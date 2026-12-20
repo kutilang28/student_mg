@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from './ai/ai.module';
+import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { StudentModule } from './student/student.module';
-import { AiModule } from './ai/ai.module';
 
 @Module({
-  imports: [PrismaModule, StudentModule, AiModule],
+  imports: [AuthModule, PrismaModule, StudentModule, AiModule],
 })
 export class AppModule {}
