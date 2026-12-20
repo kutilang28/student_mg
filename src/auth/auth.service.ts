@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { LoginDto } from './dto/login.dto';
-import { JwtUserPayload } from './jwt-auth.guard';
+import { LoginDto } from './dto/login.dto.js';
+import type { JwtUserPayload } from './jwt-auth.guard.js';
 
 @Injectable()
 export class AuthService {

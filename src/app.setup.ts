@@ -1,7 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Express, Request, Response } from 'express';
-import { AppModule } from './app.module';
+import { AppModule } from './app.module.js';
 
 let cachedHandler: ((req: Request, res: Response) => unknown) | null = null;
 let initPromise: Promise<(req: Request, res: Response) => unknown> | null = null;

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { createNestApp } from './app.setup';
+import { createNestApp } from './app.setup.js';
 
 async function bootstrap() {
   const app = await createNestApp();
